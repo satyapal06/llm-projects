@@ -1,0 +1,9 @@
+customer_id,name,email,city,age
+1,Rahul,rahul@gmail.com,Deoria,30
+2,Amit,,Gorakhpur,28
+3,Neha,neha@gmail.com,Deoria,32
+4,Ravi,ravi@gmail.com,Deoria,35
+5,Amit,,Gorakhpur,28
+6,Pooja,pooja@gmail.com,Lucknow,26
+7,Ankit,invalid-email,Deoria,29
+8,,test@gmail.com,Lucknow,31
