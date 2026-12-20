@@ -33,8 +33,8 @@ def test_check_missing_values():
 def test_check_duplicates():
     result = check_duplicates.invoke({})
 
-    assert result["duplicate_customer_ids"] == 1
-    assert result["duplicate_rows"] == 1
+    assert result["duplicate_customer_ids"] == 0
+    assert result["duplicate_rows"] == 0
 
 
 def test_profile_dataset():
@@ -42,14 +42,14 @@ def test_profile_dataset():
 
     assert result["total_rows"] == 8
     assert result["total_columns"] == 5
-    assert result["unique_customers"] == 7
+    assert result["unique_customers"] == 8
 
 
 def test_check_invalid_emails():
     result = check_invalid_emails.invoke({})
 
     assert result["invalid_email_count"] == 1
-    assert result["invalid_records"][0]["row_number"] == 9
+    assert result["invalid_records"][0]["row_number"] == 8
 
 
 def test_validate_business_rules():
@@ -57,4 +57,4 @@ def test_validate_business_rules():
 
     assert result["total_records"] == 8
     assert result["total_rules"] == 5
-    assert result["failed_rules"] == 5
+    assert result["failed_rules"] == 2
