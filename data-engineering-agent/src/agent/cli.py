@@ -1,10 +1,7 @@
-from dotenv import load_dotenv
-
 from agent.graph import build_agent
 
 
 def main():
-    load_dotenv()
     agent = build_agent()
 
     print("\n===================================")

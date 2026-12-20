@@ -1,8 +1,8 @@
 import os
 
-from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
+from agent.config import ensure_google_api_key
 from agent.graph import build_agent
 from agent.tools.data_quality_tools import (
     check_duplicates,
@@ -13,7 +13,6 @@ from agent.tools.data_quality_tools import (
 
 
 def _invoke_agent(question: str, recursion_limit: int = 15) -> dict:
-    load_dotenv()
     agent = build_agent()
     return agent.invoke(
         {"messages": [{"role": "user", "content": question}]},
@@ -64,7 +63,7 @@ Explain all issues and recommend corrective actions.
 
 
 def run_gemini() -> None:
-    load_dotenv()
+    ensure_google_api_key()
     model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
     llm = ChatGoogleGenerativeAI(model=model_name, temperature=0)
     response = llm.invoke(

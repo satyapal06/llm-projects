@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import os
 
+from agent.config import ensure_google_api_key
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import (
     StateGraph,
@@ -34,6 +37,7 @@ tools = [
 
 
 def build_agent(model_name: str | None = None):
+    ensure_google_api_key()
     llm = ChatGoogleGenerativeAI(
         model=model_name or os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
     )
