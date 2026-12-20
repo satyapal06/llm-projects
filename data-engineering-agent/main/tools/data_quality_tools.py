@@ -1,14 +1,17 @@
 import re
+# noinspection PyCompatibility
+from pathlib import Path
+
 import pandas as pd
 
 from langchain_core.tools import tool
 
-FILE_PATH = "data/customers.csv"
+FILE_PATH = Path(__file__).resolve().parent.parent / "data" / "customers.csv"
 
 
 @tool
 def inspect_schema() -> dict:
-    """Inspect dataset columns, data types and row count."""
+    """Inspect dataset columns, data types, and row count."""
 
     df = pd.read_csv(FILE_PATH)
 

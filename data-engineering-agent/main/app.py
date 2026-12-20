@@ -1,4 +1,4 @@
-from agent.graph import agent
+from main.agent.graph import agent
 
 
 def main():
