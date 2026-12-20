@@ -11,7 +11,7 @@ def main():
     )
     try:
         service = AgentService(memory=True)
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):
         logger.error("Agent configuration failed; verify environment settings")
         return
 
