@@ -42,7 +42,7 @@ def test_missing_file(dataset):
 
 def test_empty_file(dataset):
     dataset.write_text("")
-    with pytest.raises(ValueError, match="empty or malformed"):
+    with pytest.raises(ValueError, match="CSV file is empty"):
         inspect_schema.invoke({})
 
 
@@ -60,5 +60,5 @@ def test_no_pii_in_email_results(dataset):
 
 def test_malformed_csv(dataset):
     dataset.write_text('customer_id,name\n1,"unclosed\n')
-    with pytest.raises(ValueError, match="malformed"):
+    with pytest.raises(ValueError, match="Malformed CSV near line 2"):
         inspect_schema.invoke({})

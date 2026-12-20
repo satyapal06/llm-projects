@@ -1,4 +1,5 @@
 """Deterministic read-only checks; graph tools share an invocation snapshot."""
+from __future__ import annotations
 
 import re
 from _thread import LockType
@@ -12,19 +13,40 @@ from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 
 from agent.config import get_data_path
+from agent.privacy_policy import MIN_AGGREGATION_COUNT, ALLOWED_NUMERIC_COLUMNS
 from agent.state import AgentState
+
+from io import StringIO
+
+from agent.validation.csv_validator import (
+    CSVValidationError,
+    read_validated_csv
+)
 
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
-def read_customer_data(path: Path | None = None) -> pd.DataFrame:
+def read_customer_data(
+        path: Path | None = None
+) -> pd.DataFrame:
     path = path or get_data_path()
-    if not path.is_file():
-        raise FileNotFoundError(f"Customer dataset not found: {path}")
+
+    content = read_validated_csv(path)
+
     try:
-        return pd.read_csv(path, dtype={"customer_id": "string"})
-    except (pd.errors.EmptyDataError, pd.errors.ParserError) as exc:
-        raise ValueError("Dataset is empty or malformed") from exc
+        return pd.read_csv(
+            StringIO(content),
+            dtype={"customer_id": "string"},
+            keep_default_na=False,
+            na_values=[""]
+        )
+    except (
+            pd.errors.EmptyDataError,
+            pd.errors.ParserError
+    ):
+        raise CSVValidationError(
+            "Dataset is empty or malformed"
+        ) from None
 
 
 @dataclass
@@ -73,43 +95,91 @@ def _duplicates(df):
     }
 
 
+
 def _profile(df):
-    numeric = df.select_dtypes(include="number")
-    summary = {} if numeric.empty else numeric.describe().to_dict()
-    # No non-standard JSON NaN/Infinity values.
-    summary = {
-        k: {
-            metric: (
-                float(value) if pd.notna(value) and abs(value) != float("inf") else None
-            )
-            for metric, value in stats.items()
+
+    numeric = df.select_dtypes(
+        include="number"
+    )
+
+    summary = {}
+    suppressed_columns = []
+
+    for column in numeric.columns:
+
+        if column not in ALLOWED_NUMERIC_COLUMNS:
+
+            suppressed_columns.append(column)
+            continue
+
+        values = numeric[column].dropna()
+
+        if len(values) < MIN_AGGREGATION_COUNT:
+
+            suppressed_columns.append(column)
+            continue
+
+        mean = float(values.mean())
+
+        if not pd.notna(mean) or abs(mean) == float("inf"):
+            suppressed_columns.append(column)
+            continue
+
+        summary[column] = {
+            "count": int(len(values)),
+            "mean": round(mean, 1)
         }
-        for k, stats in summary.items()
-    }
+
+    unique_customers = None
+
+    if "customer_id" in df:
+
+        valid_ids = df.loc[
+            ~is_missing(df["customer_id"]),
+            "customer_id"
+        ]
+
+        unique_customers = int(
+            valid_ids.str.strip().nunique()
+        )
+
     return {
         "total_rows": len(df),
         "total_columns": len(df.columns),
         "numeric_summary": summary,
-        "unique_customers": int(
-            df.loc[~is_missing(df["customer_id"]), "customer_id"].str.strip().nunique()
-        )
-        if "customer_id" in df
-        else None,
+        "suppressed_columns": suppressed_columns,
+        "unique_customers": unique_customers
     }
 
 
 def _emails(df):
+
     require_columns(df, "email")
-    invalid = [
-        int(i + 2)
-        for i, value in df["email"].items()
-        if pd.notna(value)
-        and str(value).strip()
-        and not EMAIL_PATTERN.fullmatch(str(value).strip())
-    ]
+
+    invalid_records = []
+
+    for record_number, email in enumerate(
+        df["email"],
+        start=1
+    ):
+
+        if pd.isna(email):
+            continue
+
+        value = str(email).strip()
+
+        if not value:
+            continue
+
+        if not EMAIL_PATTERN.fullmatch(value):
+            invalid_records.append({
+                "record_number": record_number
+            })
+
     return {
-        "invalid_email_count": len(invalid),
-        "invalid_records": [{"row_number": row} for row in invalid],
+        "invalid_email_count": len(invalid_records),
+        "invalid_records": invalid_records[:20],
+        "records_truncated": len(invalid_records) > 20
     }
 
 
@@ -228,3 +298,4 @@ def _graph_tool(name, description, check):
 
 def graph_tools():
     return [_graph_tool(*spec) for spec in CHECKS]
+

@@ -55,3 +55,24 @@ def test_invalid_severity():
             affected_percentage=25,
             evidence="test",
         )
+
+def test_rejects_contradictory_report():
+    finding = Finding(
+        column="email",
+        issue_type="MISSING_VALUE",
+        severity="HIGH",
+        affected_records=1,
+        affected_percentage=100,
+        evidence="check_missing_values"
+    )
+
+    with pytest.raises(ValidationError):
+        DataQualityReport(
+            dataset_name="sample.csv",
+            total_records=1,
+            columns=["email"],
+            overall_status="PASS",
+            findings=[finding],
+            checks_performed=["check_missing_values"],
+            limitations=[]
+        )

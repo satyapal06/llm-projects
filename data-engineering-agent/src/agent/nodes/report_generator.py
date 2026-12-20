@@ -18,6 +18,10 @@ from agent.prompts.report_prompt import REPORT_PROMPT
 from agent.state import AgentState
 from agent.tools.data_quality_tools import CHECKS, RunContext
 
+from agent.quality_policy import (
+    derive_quality_status
+)
+
 logger = logging.getLogger(__name__)
 REQUIRED = {name for name, _, _ in CHECKS}
 
@@ -122,16 +126,17 @@ def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata=None):
     missing = sorted(REQUIRED - set(evidence))
     limitations = [f"Check not completed: {name}" for name in missing]
     limitations.extend(f"Tool returned an error: {name}" for name in sorted(failed))
-    if total == 0:
-        limitations.append("Dataset contains no records")
-    if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in findings.values()):
-        status = QualityStatus.FAIL
-    elif missing or total == 0:
-        status = QualityStatus.UNKNOWN
-    elif findings:
-        status = QualityStatus.WARNING
-    else:
-        status = QualityStatus.PASS
+    status = QualityStatus(
+        derive_quality_status(
+            total_records=total,
+            checks_performed=evidence.keys(),
+            severities=[
+                finding.severity.value
+                for finding in findings.values()
+            ]
+        )
+    )
+
     return DataQualityReport(
         dataset_name=dataset_name,
         total_records=total,

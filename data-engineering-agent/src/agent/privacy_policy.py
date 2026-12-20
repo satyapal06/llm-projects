@@ -1,0 +1,5 @@
+ALLOWED_NUMERIC_COLUMNS = frozenset({
+    "age"
+})
+
+MIN_AGGREGATION_COUNT = 5
