@@ -12,7 +12,7 @@ from langgraph.prebuilt import (
     tools_condition
 )
 
-from tools.data_quality_tools import (
+from main.tools.data_quality_tools import (
     inspect_schema,
     check_missing_values,
     check_duplicates,
@@ -22,7 +22,7 @@ from tools.data_quality_tools import (
 )
 
 from langchain_core.messages import SystemMessage
-from prompts.system_prompt import DATA_QUALITY_SYSTEM_PROMPT
+from main.prompts.system_prompt import DATA_QUALITY_SYSTEM_PROMPT
 
 # STEP 1: Load environment variables
 
@@ -44,8 +44,7 @@ tools = [
 # STEP 3: Initialize Gemini
 
 llm = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL"),
-    temperature=0
+    model=os.getenv("GEMINI_MODEL")
 )
 
 
@@ -72,10 +71,10 @@ def assistant(state: MessagesState):
 
         print("\n[AGENT] Tools requested:")
 
-        for tool_call in response.tool_calls:
+        for _ in response.tool_calls:
             print(
-                f" - {tool_call['name']}: "
-                f"{tool_call['args']}"
+                " - {tool_call['name']}: "
+                "{tool_call['args']}"
             )
 
     else:
