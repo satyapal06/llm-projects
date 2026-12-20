@@ -1,4 +1,4 @@
-from main.prompts.system_prompt import DATA_QUALITY_SYSTEM_PROMPT
+from agent.prompts.system_prompt import DATA_QUALITY_SYSTEM_PROMPT
 
 
 def test_investigation_prompt_defines_evidence_based_report():

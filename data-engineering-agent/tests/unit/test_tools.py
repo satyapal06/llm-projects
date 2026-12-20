@@ -1,4 +1,4 @@
-from main.tools.data_quality_tools import (
+from agent.tools.data_quality_tools import (
     check_duplicates,
     check_invalid_emails,
     check_missing_values,

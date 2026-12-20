@@ -1,19 +1,36 @@
 import re
-# noinspection PyCompatibility
+import os
 from pathlib import Path
 
 import pandas as pd
 
 from langchain_core.tools import tool
+from dotenv import load_dotenv
 
-FILE_PATH = Path(__file__).resolve().parent.parent / "data" / "customers.csv"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+load_dotenv(PROJECT_ROOT / ".env")
+
+def get_data_path() -> Path:
+    configured_path = os.getenv("DATA_FILE_PATH")
+    if not configured_path:
+        raise RuntimeError("DATA_FILE_PATH is not configured")
+
+    path = Path(configured_path)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def read_customer_data() -> pd.DataFrame:
+    data_path = get_data_path()
+    if not data_path.is_file():
+        raise FileNotFoundError("Customer dataset not found: {data_path}")
+    return pd.read_csv(data_path)
 
 
 @tool
 def inspect_schema() -> dict:
     """Inspect dataset columns, data types, and row count."""
 
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     return {
         "columns": list(df.columns),
@@ -26,7 +43,7 @@ def inspect_schema() -> dict:
 def check_missing_values() -> dict:
     """Find missing values in each dataset column."""
 
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     return {
         column: int(count)
@@ -38,7 +55,7 @@ def check_missing_values() -> dict:
 def check_duplicates() -> dict:
     """Find duplicate customer IDs and duplicate rows."""
 
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     return {
         "duplicate_customer_ids":
@@ -53,7 +70,7 @@ def check_duplicates() -> dict:
 def profile_dataset() -> dict:
     """Generate basic dataset statistics."""
 
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     return {
         "total_rows": len(df),
@@ -67,7 +84,7 @@ def profile_dataset() -> dict:
 @tool
 def check_invalid_emails() -> dict:
     """Find invalid email addresses and return their row numbers and values."""
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     email_pattern = r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
 
@@ -98,7 +115,7 @@ def validate_business_rules() -> dict:
     business rules and identify violations.
     """
 
-    df = pd.read_csv(FILE_PATH)
+    df = read_customer_data()
 
     def is_missing(column):
         return (
