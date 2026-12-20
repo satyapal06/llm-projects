@@ -14,3 +14,4 @@ dist/
 reports/
 .coverage
 .ruff_cache/
+/htmlcov/

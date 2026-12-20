@@ -1,3 +1,4 @@
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -7,6 +8,7 @@ name = "data-engineering-agent"
 version = "0.2.0"
 description = "LangGraph and Gemini data quality investigation agent"
 requires-python = ">=3.12"
+
 dependencies = [
     "langchain>=1,<2",
     "langchain-core>=1,<2",
@@ -19,7 +21,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<10", "pytest-cov>=6", "ruff>=0.11"]
+dev = [
+    "pytest>=8,<10",
+    "pytest-cov>=6",
+    "ruff>=0.11",
+]
+
+test = [
+    "pytest>=8,<10",
+    "pytest-cov>=6",
+    "ruff>=0.11",
+]
 
 [project.scripts]
 data-engineering-agent = "agent.cli:main"
@@ -33,6 +45,22 @@ run-tools = "agent.runners:run_tools"
 where = ["src"]
 
 [tool.pytest.ini_options]
-addopts = "-ra"
 testpaths = ["tests/unit"]
 pythonpath = ["src"]
+addopts = [
+    "-ra",
+    "-v",
+    "--strict-markers",
+    "--cov=agent",
+    "--cov-report=term-missing",
+    "--cov-fail-under=75",
+]
+
+[tool.coverage.run]
+source = ["agent"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+precision = 2

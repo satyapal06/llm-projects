@@ -59,18 +59,13 @@ def test_validate_business_rules():
     assert result["total_rules"] == 5
     assert result["failed_rules"] == 2
 
+
 def test_invalid_email_logical_record_number(dataset):
 
-    dataset.write_text(
-        "customer_id,email\n"
-        "\n"
-        "1,invalid-email\n"
-    )
+    dataset.write_text("customer_id,email\n\n1,invalid-email\n")
 
     result = check_invalid_emails.invoke({})
 
     assert result["invalid_email_count"] == 1
 
-    assert result["invalid_records"] == [
-        {"record_number": 1}
-    ]
+    assert result["invalid_records"] == [{"record_number": 1}]

@@ -1,4 +1,5 @@
 """Validated, versioned report contract."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -87,17 +88,10 @@ class DataQualityReport(BaseModel):
         expected_status = derive_quality_status(
             total_records=self.total_records,
             checks_performed=self.checks_performed,
-            severities=[
-                finding.severity.value
-                for finding in self.findings
-            ]
+            severities=[finding.severity.value for finding in self.findings],
         )
 
         if self.overall_status.value != expected_status:
-            raise ValueError(
-                f"Overall status must be "
-                f"{expected_status}"
-            )
+            raise ValueError(f"Overall status must be {expected_status}")
 
         return self
-

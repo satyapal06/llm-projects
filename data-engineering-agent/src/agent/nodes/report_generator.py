@@ -126,10 +126,7 @@ def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata=None):
         derive_quality_status(
             total_records=total,
             checks_performed=evidence.keys(),
-            severities=[
-                finding.severity.value
-                for finding in findings.values()
-            ]
+            severities=[finding.severity.value for finding in findings.values()],
         )
     )
 
@@ -156,16 +153,11 @@ def report_node(llm):
             }
         try:
             context = runtime.context
-            frame = context.read()
+            metadata = context.engine.metadata()
             report = assemble_report(
-                evidence,
-                failed,
-                context.path.name,
-                snapshot_metadata={
-                    "row_count": len(frame),
-                    "columns": list(frame.columns),
-                },
+                evidence, failed, metadata["dataset_name"], snapshot_metadata=metadata
             )
+
             if report is None:
                 return {
                     "report": None,

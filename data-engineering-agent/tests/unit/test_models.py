@@ -56,6 +56,7 @@ def test_invalid_severity():
             evidence="test",
         )
 
+
 def test_rejects_contradictory_report():
     finding = Finding(
         column="email",
@@ -63,7 +64,7 @@ def test_rejects_contradictory_report():
         severity="HIGH",
         affected_records=1,
         affected_percentage=100,
-        evidence="check_missing_values"
+        evidence="check_missing_values",
     )
 
     with pytest.raises(ValidationError):
@@ -74,5 +75,5 @@ def test_rejects_contradictory_report():
             overall_status="PASS",
             findings=[finding],
             checks_performed=["check_missing_values"],
-            limitations=[]
+            limitations=[],
         )

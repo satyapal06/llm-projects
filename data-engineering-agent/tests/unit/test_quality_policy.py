@@ -1,4 +1,3 @@
-
 import pytest
 
 from agent.quality_policy import REQUIRED_CHECKS, derive_quality_status
@@ -13,18 +12,9 @@ from agent.quality_policy import REQUIRED_CHECKS, derive_quality_status
         (8, REQUIRED_CHECKS, ["MEDIUM"], "WARNING"),
         (8, [], [], "UNKNOWN"),
         (8, [], ["HIGH"], "FAIL"),
-        (0, REQUIRED_CHECKS, [], "UNKNOWN")
-    ]
+        (0, REQUIRED_CHECKS, [], "UNKNOWN"),
+    ],
 )
-def test_quality_status(
-    records,
-    checks,
-    severities,
-    expected
-):
+def test_quality_status(records, checks, severities, expected):
 
-    assert derive_quality_status(
-        records,
-        checks,
-        severities
-    ) == expected
+    assert derive_quality_status(records, checks, severities) == expected

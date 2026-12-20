@@ -18,28 +18,12 @@ def dataset(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def isolate_environment(monkeypatch):
 
-    monkeypatch.setattr(
-        config,
-        "load_dotenv",
-        lambda *args, **kwargs: False
-    )
+    monkeypatch.setattr(config, "load_dotenv", lambda *args, **kwargs: False)
 
-    monkeypatch.delenv(
-        "GOOGLE_API_KEY",
-        raising=False
-    )
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
 
-    monkeypatch.delenv(
-        "GEMINI_API_KEY",
-        raising=False
-    )
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
-    monkeypatch.setenv(
-        "LANGSMITH_TRACING",
-        "false"
-    )
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
 
-    monkeypatch.setenv(
-        "LANGCHAIN_TRACING_V2",
-        "false"
-    )
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "false")

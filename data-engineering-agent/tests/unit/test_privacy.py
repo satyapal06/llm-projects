@@ -1,4 +1,3 @@
-
 from agent.tools.data_quality_tools import profile_dataset
 
 
@@ -23,10 +22,7 @@ def test_sensitive_numeric_column_is_suppressed(dataset):
 
 def test_small_dataset_statistics_suppressed(dataset):
 
-    dataset.write_text(
-        "customer_id,age\n"
-        "1,35\n"
-    )
+    dataset.write_text("customer_id,age\n1,35\n")
 
     result = profile_dataset.invoke({})
 

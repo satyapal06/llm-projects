@@ -1,4 +1,5 @@
 """Deterministic read-only checks; graph tools share an invocation snapshot."""
+
 from __future__ import annotations
 
 import re
@@ -14,6 +15,7 @@ from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 
 from agent.config import get_data_path
+from agent.engines.base import DataQualityEngine
 from agent.privacy_policy import ALLOWED_NUMERIC_COLUMNS, MIN_AGGREGATION_COUNT
 from agent.state import AgentState
 from agent.validation.csv_validator import CSVValidationError, read_validated_csv
@@ -21,9 +23,7 @@ from agent.validation.csv_validator import CSVValidationError, read_validated_cs
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
-def read_customer_data(
-        path: Path | None = None
-) -> pd.DataFrame:
+def read_customer_data(path: Path | None = None) -> pd.DataFrame:
     path = path or get_data_path()
 
     content = read_validated_csv(path)
@@ -33,19 +33,14 @@ def read_customer_data(
             StringIO(content),
             dtype={"customer_id": "string"},
             keep_default_na=False,
-            na_values=[""]
+            na_values=[""],
         )
-    except (
-            pd.errors.EmptyDataError,
-            pd.errors.ParserError
-    ):
-        raise CSVValidationError(
-            "Dataset is empty or malformed"
-        ) from None
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        raise CSVValidationError("Dataset is empty or malformed") from None
 
 
 @dataclass
-class RunContext:
+class PandasDataQualityEngine:
     """One lazy snapshot per invocation, shared by concurrent tool calls."""
 
     path: Path = field(default_factory=get_data_path)
@@ -57,6 +52,30 @@ class RunContext:
             if self._frame is None:
                 self._frame = read_customer_data(self.path)
             return self._frame
+
+    def run_check(self, check_name: str) -> dict:
+
+        checks = {name: function for name, _, function in CHECKS}
+
+        if check_name not in checks:
+            raise ValueError("Unsupported data quality check")
+
+        return checks[check_name](self.read())
+
+    def metadata(self) -> dict:
+
+        df = self.read()
+
+        return {
+            "dataset_name": self.path.name,
+            "row_count": len(df),
+            "columns": list(df.columns),
+        }
+
+
+@dataclass
+class RunContext:
+    engine: DataQualityEngine = field(default_factory=PandasDataQualityEngine)
 
 
 def require_columns(df: pd.DataFrame, *columns: str) -> None:
@@ -90,27 +109,21 @@ def _duplicates(df):
     }
 
 
-
 def _profile(df):
 
-    numeric = df.select_dtypes(
-        include="number"
-    )
+    numeric = df.select_dtypes(include="number")
 
     summary = {}
     suppressed_columns = []
 
     for column in numeric.columns:
-
         if column not in ALLOWED_NUMERIC_COLUMNS:
-
             suppressed_columns.append(column)
             continue
 
         values = numeric[column].dropna()
 
         if len(values) < MIN_AGGREGATION_COUNT:
-
             suppressed_columns.append(column)
             continue
 
@@ -120,30 +133,21 @@ def _profile(df):
             suppressed_columns.append(column)
             continue
 
-        summary[column] = {
-            "count": len(values),
-            "mean": round(mean, 1)
-        }
+        summary[column] = {"count": len(values), "mean": round(mean, 1)}
 
     unique_customers = None
 
     if "customer_id" in df:
+        valid_ids = df.loc[~is_missing(df["customer_id"]), "customer_id"]
 
-        valid_ids = df.loc[
-            ~is_missing(df["customer_id"]),
-            "customer_id"
-        ]
-
-        unique_customers = int(
-            valid_ids.str.strip().nunique()
-        )
+        unique_customers = int(valid_ids.str.strip().nunique())
 
     return {
         "total_rows": len(df),
         "total_columns": len(df.columns),
         "numeric_summary": summary,
         "suppressed_columns": suppressed_columns,
-        "unique_customers": unique_customers
+        "unique_customers": unique_customers,
     }
 
 
@@ -153,11 +157,7 @@ def _emails(df):
 
     invalid_records = []
 
-    for record_number, email in enumerate(
-        df["email"],
-        start=1
-    ):
-
+    for record_number, email in enumerate(df["email"], start=1):
         if pd.isna(email):
             continue
 
@@ -167,14 +167,12 @@ def _emails(df):
             continue
 
         if not EMAIL_PATTERN.fullmatch(value):
-            invalid_records.append({
-                "record_number": record_number
-            })
+            invalid_records.append({"record_number": record_number})
 
     return {
         "invalid_email_count": len(invalid_records),
         "invalid_records": invalid_records[:20],
-        "records_truncated": len(invalid_records) > 20
+        "records_truncated": len(invalid_records) > 20,
     }
 
 
@@ -272,11 +270,15 @@ def _standalone(name, description, check):
 
 
 def _graph_tool(name, description, check):
+
     def run(runtime: ToolRuntime[RunContext, AgentState]) -> dict:
+
         context = runtime.context
+
         if not isinstance(context, RunContext):
-            raise TypeError("RunContext is required; invoke via AgentService")
-        return check(context.read())
+            raise TypeError("RunContext is required")
+
+        return context.engine.run_check(name)
 
     return tool(name, description=description)(run)
 
@@ -293,4 +295,3 @@ def _graph_tool(name, description, check):
 
 def graph_tools():
     return [_graph_tool(*spec) for spec in CHECKS]
-

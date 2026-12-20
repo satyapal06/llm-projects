@@ -4,7 +4,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from agent.models.data_quality_report import ReportAdvice
 from agent.service import AgentService, SessionLimitReached, save_report
 from agent.tools import data_quality_tools
-from agent.tools.data_quality_tools import CHECKS
+from agent.tools.data_quality_tools import CHECKS, PandasDataQualityEngine
 
 
 class FakeModel:
@@ -90,15 +90,14 @@ def test_tool_runtime_is_not_exposed_to_model():
         not t.tool_call_schema.model_json_schema().get("properties") for t in tools
     )
 
+
 def test_validated_report_is_authoritative():
 
     service = AgentService(llm=FakeModel())
 
     result = service.invoke("investigate")
 
-    result["messages"][-1] = AIMessage(
-        content="Everything passed."
-    )
+    result["messages"][-1] = AIMessage(content="Everything passed.")
 
     from agent.presentation import render_result
 
@@ -110,11 +109,7 @@ def test_validated_report_is_authoritative():
 
 def test_session_limit_and_cleanup():
 
-    service = AgentService(
-        llm=FakeModel(),
-        memory=True,
-        max_turns=1
-    )
+    service = AgentService(llm=FakeModel(), memory=True, max_turns=1)
 
     service.invoke("investigate")
 
@@ -128,10 +123,20 @@ def test_session_limit_and_cleanup():
     assert service.turn_count == 0
     assert service.thread_id != old_thread
 
-    old_checkpoint = service.checkpointer.get_tuple({
-        "configurable": {
-            "thread_id": old_thread
-        }
-    })
+    old_checkpoint = service.checkpointer.get_tuple(
+        {"configurable": {"thread_id": old_thread}}
+    )
 
     assert old_checkpoint is None
+
+
+def test_injectable_engine(dataset):
+
+    service = AgentService(
+        llm=FakeModel(), engine_factory=lambda: PandasDataQualityEngine(path=dataset)
+    )
+
+    result = service.invoke("investigate")
+
+    assert result["report"]["total_records"] == 8
+    assert result["report"]["overall_status"] == "FAIL"
