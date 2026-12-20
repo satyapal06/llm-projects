@@ -48,6 +48,12 @@ Partial checks cannot produce PASS; missing evidence is reported as UNKNOWN unle
 confirmed HIGH/CRITICAL findings justify FAIL. Optional narrative failure does not
 discard deterministic reports. Email validation checks format, not deliverability.
 Age-range validation includes missing/invalid ages; rules are illustrative.
+All six check outputs are validated against strict Pydantic result contracts before
+being accepted as evidence. The report also validates them against snapshot
+metadata and checks consistency between results. Invalid individual checks are
+excluded (with limitations); contradictory evidence or no usable evidence yields
+no report. Customer rule definitions remain customer-specific until dataset
+selection is introduced.
 
 ## Reproducibility
 

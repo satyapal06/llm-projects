@@ -16,9 +16,15 @@ from langchain_core.tools import tool
 
 from agent.config import get_data_path
 from agent.engines.base import DataQualityEngine
+from agent.models.tool_results import (
+    EXPECTED_CUSTOMER_RULES,
+    DatasetMetadata,
+    validate_tool_result,
+)
 from agent.privacy_policy import ALLOWED_NUMERIC_COLUMNS, MIN_AGGREGATION_COUNT
 from agent.state import AgentState
 from agent.validation.csv_validator import CSVValidationError, read_validated_csv
+from agent.validation.evidence_validator import validate_against_metadata
 
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
@@ -180,52 +186,22 @@ def _rules(df):
     require_columns(df, "customer_id", "name", "email", "age")
     ids = df.loc[~is_missing(df["customer_id"]), "customer_id"].str.strip()
     age = pd.to_numeric(df["age"], errors="coerce")
-    rules = [
-        (
-            "customer_id_required",
-            "customer_id",
-            "MISSING_VALUE",
-            "CRITICAL",
-            is_missing(df["customer_id"]).sum(),
-        ),
-        (
-            "customer_id_unique",
-            "customer_id",
-            "DUPLICATE",
-            "CRITICAL",
-            ids.duplicated().sum(),
-        ),
-        (
-            "name_required",
-            "name",
-            "MISSING_VALUE",
-            "HIGH",
-            is_missing(df["name"]).sum(),
-        ),
-        (
-            "email_required",
-            "email",
-            "MISSING_VALUE",
-            "HIGH",
-            is_missing(df["email"]).sum(),
-        ),
-        (
-            "age_range",
-            "age",
-            "BUSINESS_RULE",
-            "HIGH",
-            (age.isna() | ~age.between(18, 100)).sum(),
-        ),
-    ]
+    counts = {
+        "customer_id_required": is_missing(df["customer_id"]).sum(),
+        "customer_id_unique": ids.duplicated().sum(),
+        "name_required": is_missing(df["name"]).sum(),
+        "email_required": is_missing(df["email"]).sum(),
+        "age_range": (age.isna() | ~age.between(18, 100)).sum(),
+    }
     results = [
         {
             "rule": rule,
-            "column": col,
+            "column": column,
             "issue_type": issue,
             "severity": severity,
-            "violations": int(count),
+            "violations": int(counts[rule]),
         }
-        for rule, col, issue, severity, count in rules
+        for rule, (column, issue, severity) in EXPECTED_CUSTOMER_RULES.items()
     ]
     return {
         "total_records": len(df),
@@ -264,7 +240,7 @@ CHECKS: tuple[tuple[str, str, Callable], ...] = (
 
 def _standalone(name, description, check):
     def run() -> dict:
-        return check(read_customer_data())
+        return validate_tool_result(name, check(read_customer_data()))
 
     return tool(name, description=description)(run)
 
@@ -278,7 +254,10 @@ def _graph_tool(name, description, check):
         if not isinstance(context, RunContext):
             raise TypeError("RunContext is required")
 
-        return context.engine.run_check(name)
+        result = validate_tool_result(name, context.engine.run_check(name))
+        metadata = DatasetMetadata.model_validate(context.engine.metadata())
+        validate_against_metadata(name, result, metadata)
+        return result
 
     return tool(name, description=description)(run)
 
