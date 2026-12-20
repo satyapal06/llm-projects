@@ -13,8 +13,7 @@ python -m pip install -e ".[test]"
 cp .env.example .env
 ```
 
-Set GOOGLE_API_KEY, GEMINI_MODEL (an exact supported model ID available in AI Studio),
-and optionally DATA_FILE_PATH in .env. Never commit credentials. Use synthetic or
+Set GEMINI_MODEL (an exact supported model ID available in AI Studio) and optionally DATA_FILE_PATH in .env. Set GOOGLE_API_KEY or GEMINI_API_KEY in the environment, or leave the key blank for a hidden interactive prompt. The prompted key is not written to disk. Non-interactive commands require a configured key. Never commit credentials. Use synthetic or
 approved data; aggregate tool evidence is sent to Gemini.
 
 ```bash

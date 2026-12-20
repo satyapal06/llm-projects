@@ -1,6 +1,6 @@
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from agent.config import resolve_model
+from agent.config import ensure_google_api_key, resolve_model
 from agent.service import AgentService, save_report
 from agent.tools.data_quality_tools import (
     check_duplicates,
@@ -61,6 +61,7 @@ Explain all issues and recommend corrective actions.
 
 def run_gemini() -> None:
     model_name = resolve_model()
+    ensure_google_api_key()
     llm = ChatGoogleGenerativeAI(model=model_name)
     response = llm.invoke(
         "You are a data engineering expert. "

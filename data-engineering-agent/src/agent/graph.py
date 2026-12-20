@@ -5,7 +5,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 
-from agent.config import resolve_model
+from agent.config import ensure_google_api_key, resolve_model
 from agent.nodes.report_generator import report_node
 from agent.prompts.system_prompt import DATA_QUALITY_SYSTEM_PROMPT
 from agent.state import AgentState
@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 
 def build_agent(model_name: str | None = None, *, llm=None, checkpointer=None):
     if llm is None:
-        llm = ChatGoogleGenerativeAI(
-            model=resolve_model(model_name), max_retries=2, timeout=60
-        )
+        model = resolve_model(model_name)
+        ensure_google_api_key()
+        llm = ChatGoogleGenerativeAI(model=model, max_retries=2, timeout=60)
     tools = graph_tools()
     bound = llm.bind_tools(tools)
 
