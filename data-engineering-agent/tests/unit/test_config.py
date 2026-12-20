@@ -32,7 +32,9 @@ def test_prompts_for_api_key_when_not_configured(monkeypatch):
 def test_requires_environment_key_for_noninteractive_run(monkeypatch):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setattr(config.sys, "stdin", type("Input", (), {"isatty": lambda self: False})())
+    monkeypatch.setattr(
+        config.sys, "stdin", type("Input", (), {"isatty": lambda self: False})()
+    )
 
     with pytest.raises(RuntimeError, match="non-interactively"):
         config.ensure_google_api_key()

@@ -1,41 +1,50 @@
-from agent.graph import build_agent
+import logging
+
+from agent.service import AgentService, save_report
+
+logger = logging.getLogger(__name__)
 
 
 def main():
-    agent = build_agent()
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
+    try:
+        service = AgentService(memory=True)
+    except (ValueError, OSError, RuntimeError):
+        logger.error("Agent configuration failed; verify environment settings")
+        return
 
-    print("\n===================================")
-    print(" DATA ENGINEERING AI AGENT")
-    print(" Powered by Gemini + LangGraph")
-    print("===================================")
-
+    print("Data Engineering AI Agent — Gemini + LangGraph")
+    print("Commands: /new, exit, quit")
     while True:
-
-        question = input("\nYou: ")
-
-        if question.lower() in ["exit", "quit"]:
-            print("Agent stopped.")
-            break
-
         try:
-
-            result = agent.invoke({
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": question
-                    }
-                ]
-            })
-
-            final_message = result["messages"][-1]
-
-            print("\n========== AGENT RESPONSE ==========")
-            print(final_message.content)
-
-        except Exception as e:
-
-            print("\nAgent error:", str(e))
+            question = input("\nYou: ").strip()
+            if question.lower() in ("exit", "quit"):
+                break
+            if question == "/new":
+                service.new_session()
+                print("New conversation started.")
+                continue
+            if not question:
+                continue
+            result = service.invoke(question)
+            print("\nAgent:", result["messages"][-1].content)
+            if result.get("report"):
+                print("Report saved:", save_report(result["report"]))
+            elif result.get("report_error"):
+                print("Report unavailable:", result["report_error"])
+        except (KeyboardInterrupt, EOFError):
+            break
+        except Exception as error:  # noqa: BLE001 - CLI boundary
+            logger.error(
+                "Agent invocation failed (%s); check model access, quota and dataset",
+                type(error).__name__,
+            )
+            # A failed turn can have an incomplete tool-call exchange in its checkpoint.
+            service.new_session()
+            print("A new conversation will start on the next request.")
+    print("Agent stopped.")
 
 
 if __name__ == "__main__":

@@ -4,21 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "data-engineering-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "LangGraph and Gemini data quality investigation agent"
 requires-python = ">=3.12"
 dependencies = [
-    "langchain",
-    "langchain-core",
-    "langgraph",
-    "langchain-google-genai>=4.0.0",
+    "langchain>=1,<2",
+    "langchain-core>=1,<2",
+    "langgraph>=1,<2",
+    "langchain-google-genai>=4.0.0,<5",
     "google-genai",
-    "pandas",
+    "pandas>=2,<4",
+    "pydantic>=2,<3",
     "python-dotenv",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8,<10", "pytest-cov>=6", "ruff>=0.11"]
 
 [project.scripts]
 data-engineering-agent = "agent.cli:main"

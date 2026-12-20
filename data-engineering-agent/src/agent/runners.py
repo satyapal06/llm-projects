@@ -1,29 +1,24 @@
-import os
-
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from agent.config import ensure_google_api_key
-from agent.graph import build_agent
+from agent.config import ensure_google_api_key, resolve_model
+from agent.service import AgentService, save_report
 from agent.tools.data_quality_tools import (
     check_duplicates,
+    check_invalid_emails,
     check_missing_values,
     inspect_schema,
     profile_dataset,
+    validate_business_rules,
 )
 
 
 def _invoke_agent(question: str, recursion_limit: int = 15) -> dict:
-    agent = build_agent()
-    return agent.invoke(
-        {"messages": [{"role": "user", "content": question}]},
-        config={"recursion_limit": recursion_limit},
-    )
+    return AgentService(recursion_limit=recursion_limit).invoke(question)
 
 
 def run_agent_tool() -> None:
     result = _invoke_agent(
-        "Use the inspect_schema tool to inspect my customer CSV. "
-        "Explain the result."
+        "Use the inspect_schema tool to inspect my customer CSV. Explain the result."
     )
 
     print("\nFINAL RESPONSE:")
@@ -54,6 +49,8 @@ Explain all issues and recommend corrective actions.
 
     print("\n========== DATA QUALITY REPORT ==========\n")
     print(result["messages"][-1].content)
+    if result.get("report"):
+        print("Report saved:", save_report(result["report"]))
     print("\n========== EXECUTION TRACE ==========\n")
     for message in result["messages"]:
         print(type(message).__name__)
@@ -63,9 +60,9 @@ Explain all issues and recommend corrective actions.
 
 
 def run_gemini() -> None:
+    model_name = resolve_model()
     ensure_google_api_key()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-    llm = ChatGoogleGenerativeAI(model=model_name, temperature=0)
+    llm = ChatGoogleGenerativeAI(model=model_name)
     response = llm.invoke(
         "You are a data engineering expert. "
         "Explain what data quality means in three points."
@@ -90,6 +87,8 @@ corrective and preventive actions. Base conclusions only on evidence.
 
     print("\n========== INVESTIGATION REPORT ==========\n")
     print(result["messages"][-1].content)
+    if result.get("report"):
+        print("Report saved:", save_report(result["report"]))
     print("\n========== EXECUTION TRACE ==========\n")
     for message in result["messages"]:
         print("Message:", type(message).__name__)
@@ -107,6 +106,8 @@ def run_tools() -> None:
         ("MISSING VALUES", check_missing_values),
         ("DUPLICATES", check_duplicates),
         ("DATASET PROFILE", profile_dataset),
+        ("INVALID EMAILS", check_invalid_emails),
+        ("BUSINESS RULES", validate_business_rules),
     )
 
     for title, tool in checks:
