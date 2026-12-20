@@ -1,7 +1,8 @@
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.models.data_quality_report import ReportAdvice
-from agent.service import AgentService, save_report
+from agent.service import AgentService, save_report, SessionLimitReached
 from agent.tools import data_quality_tools
 from agent.tools.data_quality_tools import CHECKS
 
@@ -88,3 +89,49 @@ def test_tool_runtime_is_not_exposed_to_model():
     assert all(
         not t.tool_call_schema.model_json_schema().get("properties") for t in tools
     )
+
+def test_validated_report_is_authoritative():
+
+    service = AgentService(llm=FakeModel())
+
+    result = service.invoke("investigate")
+
+    result["messages"][-1] = AIMessage(
+        content="Everything passed."
+    )
+
+    from agent.presentation import render_result
+
+    output = render_result(result)
+
+    assert "Status: FAIL" in output
+    assert "Everything passed." not in output
+
+
+def test_session_limit_and_cleanup():
+
+    service = AgentService(
+        llm=FakeModel(),
+        memory=True,
+        max_turns=1
+    )
+
+    service.invoke("investigate")
+
+    old_thread = service.thread_id
+
+    with pytest.raises(SessionLimitReached):
+        service.invoke("follow up")
+
+    service.new_session()
+
+    assert service.turn_count == 0
+    assert service.thread_id != old_thread
+
+    old_checkpoint = service.checkpointer.get_tuple({
+        "configurable": {
+            "thread_id": old_thread
+        }
+    })
+
+    assert old_checkpoint is None

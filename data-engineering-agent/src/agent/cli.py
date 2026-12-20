@@ -1,6 +1,7 @@
 import logging
 
-from agent.service import AgentService, save_report
+from agent.service import AgentService, save_report, SessionLimitReached
+from agent.presentation import render_result
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +30,15 @@ def main():
             if not question:
                 continue
             result = service.invoke(question)
-            print("\nAgent:", result["messages"][-1].content)
+            print(render_result(result))
             if result.get("report"):
                 print("Report saved:", save_report(result["report"]))
             elif result.get("report_error"):
                 print("Report unavailable:", result["report_error"])
         except (KeyboardInterrupt, EOFError):
             break
+        except SessionLimitReached as error:
+            print(error)
         except Exception as error:  # noqa: BLE001 - CLI boundary
             logger.error(
                 "Agent invocation failed (%s); check model access, quota and dataset",
