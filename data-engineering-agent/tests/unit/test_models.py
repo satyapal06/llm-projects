@@ -7,21 +7,54 @@ from agent.nodes.report_generator import assemble_report
 
 def test_partial_evidence_is_unknown():
     report = assemble_report(
-        {"inspect_schema": {"row_count": 8, "columns": ["email"]}}, set(), "sample.csv"
+        {
+            "inspect_schema": {
+                "row_count": 8,
+                "columns": ["email"],
+                "data_types": {"email": "str"},
+            }
+        },
+        set(),
+        "sample.csv",
+        snapshot_metadata={
+            "dataset_name": "sample.csv",
+            "row_count": 8,
+            "columns": ["email"],
+        },
     )
     assert report.overall_status == "UNKNOWN"
 
 
 def test_rejects_inconsistent_counts():
-    with pytest.raises(ValueError, match="disagree"):
-        assemble_report(
-            {
-                "inspect_schema": {"row_count": 8, "columns": []},
-                "profile_dataset": {"total_rows": 9},
+    report = assemble_report(
+        {
+            "inspect_schema": {
+                "row_count": 8,
+                "columns": ["email"],
+                "data_types": {"email": "str"},
             },
-            set(),
-            "sample.csv",
-        )
+            "profile_dataset": {
+                "total_rows": 9,
+                "total_columns": 1,
+                "numeric_summary": {},
+                "suppressed_columns": [],
+                "unique_customers": None,
+            },
+        },
+        set(),
+        "sample.csv",
+        snapshot_metadata={
+            "dataset_name": "sample.csv",
+            "row_count": 8,
+            "columns": ["email"],
+        },
+    )
+    assert report.overall_status == "UNKNOWN"
+    assert report.checks_performed == ["inspect_schema"]
+    assert (
+        "Tool failed or returned invalid evidence: profile_dataset"
+        in report.limitations
+    )
 
 
 def test_rejects_impossible_percentage():

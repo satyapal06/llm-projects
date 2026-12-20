@@ -141,6 +141,7 @@ def test_injectable_engine(dataset):
     assert result["report"]["total_records"] == 8
     assert result["report"]["overall_status"] == "FAIL"
 
+
 @pytest.mark.parametrize(
     "question",
     [" ", "x" * 4001],
@@ -148,3 +149,95 @@ def test_injectable_engine(dataset):
 def test_rejects_invalid_questions(question):
     with pytest.raises(ValueError):
         AgentService(llm=FakeModel()).invoke(question)
+
+
+class IncompleteEngine:
+    def run_check(self, check_name):
+        if check_name == "inspect_schema":
+            return {
+                "columns": ["customer_id", "name", "email", "age"],
+                "data_types": {
+                    "customer_id": "string",
+                    "name": "str",
+                    "email": "str",
+                    "age": "int64",
+                },
+                "row_count": 1,
+            }
+        return {}
+
+    def metadata(self):
+        return {
+            "dataset_name": "incomplete.csv",
+            "row_count": 1,
+            "columns": ["customer_id", "name", "email", "age"],
+        }
+
+
+def test_incomplete_engine_cannot_pass():
+    service = AgentService(llm=FakeModel(), engine_factory=IncompleteEngine)
+    result = service.invoke("investigate")
+    report = result["report"]
+    assert report is not None
+    assert report["overall_status"] == "UNKNOWN"
+    assert report["checks_performed"] == ["inspect_schema"]
+    assert len(report["limitations"]) == 10
+
+
+class EmptyEngine(IncompleteEngine):
+    def run_check(self, check_name):
+        return {}
+
+
+def test_all_failed_checks_have_no_report():
+    result = AgentService(llm=FakeModel(), engine_factory=EmptyEngine).invoke(
+        "investigate"
+    )
+    assert result["report"] is None
+    assert result["report_error"]
+
+
+class ContradictoryEngine(PandasDataQualityEngine):
+    def run_check(self, check_name):
+        result = super().run_check(check_name)
+        if check_name == "check_duplicates":
+            result["duplicate_customer_ids"] = (
+                0 if result["duplicate_customer_ids"] else 1
+            )
+        return result
+
+
+def test_contradictory_engine_has_no_report(dataset):
+    result = AgentService(
+        llm=FakeModel(), engine_factory=lambda: ContradictoryEngine(path=dataset)
+    ).invoke("investigate")
+    assert result["report"] is None
+    assert result["report_error"] == "Invalid or inconsistent tool evidence"
+
+
+class UnauthorizedProfileEngine(PandasDataQualityEngine):
+    def run_check(self, check_name):
+        result = super().run_check(check_name)
+        if check_name == "profile_dataset":
+            result["numeric_summary"]["customer_id"] = {
+                "count": 8,
+                "mean": 987654.0,
+            }
+        return result
+
+
+def test_invalid_profile_does_not_reach_model(dataset):
+    model = FakeModel()
+    result = AgentService(
+        llm=model,
+        engine_factory=lambda: UnauthorizedProfileEngine(path=dataset),
+    ).invoke("investigate")
+    assert "profile_dataset" not in result["report"]["checks_performed"]
+    profile_messages = [
+        message
+        for message in result["messages"]
+        if isinstance(message, ToolMessage) and message.name == "profile_dataset"
+    ]
+    assert len(profile_messages) == 1
+    assert profile_messages[0].status == "error"
+    assert "987654" not in str(profile_messages[0].content)

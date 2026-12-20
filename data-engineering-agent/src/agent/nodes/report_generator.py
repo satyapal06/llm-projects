@@ -13,13 +13,15 @@ from agent.models.data_quality_report import (
     QualityStatus,
     ReportAdvice,
 )
+from agent.models.tool_results import DatasetMetadata, validate_tool_result
 from agent.prompts.report_prompt import REPORT_PROMPT
-from agent.quality_policy import derive_quality_status
+from agent.quality_policy import REQUIRED_CHECKS, derive_quality_status
 from agent.state import AgentState
-from agent.tools.data_quality_tools import CHECKS, RunContext
+from agent.tools.data_quality_tools import RunContext
+from agent.validation.evidence_validator import validate_evidence
 
 logger = logging.getLogger(__name__)
-REQUIRED = {name for name, _, _ in CHECKS}
+REQUIRED = REQUIRED_CHECKS
 
 
 def current_evidence(messages):
@@ -38,31 +40,21 @@ def current_evidence(messages):
                 result = json.loads(message.content)
                 if not isinstance(result, dict):
                     raise TypeError("Expected object")
-                evidence[message.name] = result
+                evidence[message.name] = validate_tool_result(message.name, result)
             except (ValueError, TypeError):
                 failed.add(message.name)
     return evidence, failed
 
 
-def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata=None):
-    schema = evidence.get("inspect_schema")
-    profile = evidence.get("profile_dataset")
-    rules = evidence.get("validate_business_rules")
-    counts = [
-        v
-        for v in (
-            schema.get("row_count") if schema else None,
-            profile.get("total_rows") if profile else None,
-            rules.get("total_records") if rules else None,
-            snapshot_metadata["row_count"] if snapshot_metadata else None,
-        )
-        if v is not None
-    ]
-    if not counts:
+def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata):
+    metadata = DatasetMetadata.model_validate(snapshot_metadata)
+    if dataset_name != metadata.dataset_name:
+        raise ValueError("Dataset identity disagrees")
+    evidence, failed = validate_evidence(evidence, failed, metadata)
+    if not evidence:
         return None
-    if len(set(counts)) != 1:
-        raise ValueError("Tool results disagree on dataset row count")
-    total = counts[0]
+    rules = evidence.get("validate_business_rules")
+    total = metadata.row_count
     findings = {}
 
     def add(column, issue, severity, count, source):
@@ -121,7 +113,9 @@ def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata=None):
 
     missing = sorted(REQUIRED - set(evidence))
     limitations = [f"Check not completed: {name}" for name in missing]
-    limitations.extend(f"Tool returned an error: {name}" for name in sorted(failed))
+    limitations.extend(
+        f"Tool failed or returned invalid evidence: {name}" for name in sorted(failed)
+    )
     status = QualityStatus(
         derive_quality_status(
             total_records=total,
@@ -133,9 +127,7 @@ def assemble_report(evidence, failed, dataset_name, *, snapshot_metadata=None):
     return DataQualityReport(
         dataset_name=dataset_name,
         total_records=total,
-        columns=schema["columns"]
-        if schema
-        else (snapshot_metadata or {}).get("columns", []),
+        columns=metadata.columns,
         overall_status=status,
         findings=list(findings.values()),
         checks_performed=sorted(evidence),
@@ -161,9 +153,9 @@ def report_node(llm):
             if report is None:
                 return {
                     "report": None,
-                    "report_error": "No row-count evidence; run schema inspection",
+                    "report_error": "No valid data quality evidence",
                 }
-        except (ValueError, KeyError, TypeError, ZeroDivisionError):
+        except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError):
             logger.warning("Report evidence validation failed")
             return {
                 "report": None,
