@@ -140,3 +140,11 @@ def test_injectable_engine(dataset):
 
     assert result["report"]["total_records"] == 8
     assert result["report"]["overall_status"] == "FAIL"
+
+@pytest.mark.parametrize(
+    "question",
+    [" ", "x" * 4001],
+)
+def test_rejects_invalid_questions(question):
+    with pytest.raises(ValueError):
+        AgentService(llm=FakeModel()).invoke(question)

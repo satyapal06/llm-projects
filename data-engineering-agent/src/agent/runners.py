@@ -1,6 +1,7 @@
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from agent.config import ensure_google_api_key, resolve_model
+from agent.presentation import render_result
 from agent.service import AgentService, save_report
 from agent.tools.data_quality_tools import (
     check_duplicates,
@@ -22,7 +23,7 @@ def run_agent_tool() -> None:
     )
 
     print("\nFINAL RESPONSE:")
-    print(result["messages"][-1].content)
+    print(render_result(result))
     print("\nEXECUTION TRACE:")
     for message in result["messages"]:
         print("Message type:", type(message).__name__)
@@ -48,7 +49,7 @@ Explain all issues and recommend corrective actions.
     result = _invoke_agent(question)
 
     print("\n========== DATA QUALITY REPORT ==========\n")
-    print(result["messages"][-1].content)
+    print(render_result(result))
     if result.get("report"):
         print("Report saved:", save_report(result["report"]))
     print("\n========== EXECUTION TRACE ==========\n")
@@ -86,7 +87,7 @@ corrective and preventive actions. Base conclusions only on evidence.
     result = _invoke_agent(question)
 
     print("\n========== INVESTIGATION REPORT ==========\n")
-    print(result["messages"][-1].content)
+    print(render_result(result))
     if result.get("report"):
         print("Report saved:", save_report(result["report"]))
     print("\n========== EXECUTION TRACE ==========\n")
