@@ -1,10 +1,7 @@
 
 import pytest
 
-from agent.quality_policy import (
-    REQUIRED_CHECKS,
-    derive_quality_status
-)
+from agent.quality_policy import REQUIRED_CHECKS, derive_quality_status
 
 
 @pytest.mark.parametrize(

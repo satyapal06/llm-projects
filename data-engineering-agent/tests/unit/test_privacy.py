@@ -1,7 +1,5 @@
 
-from agent.tools.data_quality_tools import (
-    profile_dataset
-)
+from agent.tools.data_quality_tools import profile_dataset
 
 
 def test_sensitive_numeric_column_is_suppressed(dataset):

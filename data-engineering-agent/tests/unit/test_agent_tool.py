@@ -2,7 +2,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.models.data_quality_report import ReportAdvice
-from agent.service import AgentService, save_report, SessionLimitReached
+from agent.service import AgentService, SessionLimitReached, save_report
 from agent.tools import data_quality_tools
 from agent.tools.data_quality_tools import CHECKS
 

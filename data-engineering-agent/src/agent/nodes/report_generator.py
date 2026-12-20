@@ -12,15 +12,11 @@ from agent.models.data_quality_report import (
     IssueType,
     QualityStatus,
     ReportAdvice,
-    Severity,
 )
 from agent.prompts.report_prompt import REPORT_PROMPT
+from agent.quality_policy import derive_quality_status
 from agent.state import AgentState
 from agent.tools.data_quality_tools import CHECKS, RunContext
-
-from agent.quality_policy import (
-    derive_quality_status
-)
 
 logger = logging.getLogger(__name__)
 REQUIRED = {name for name, _, _ in CHECKS}

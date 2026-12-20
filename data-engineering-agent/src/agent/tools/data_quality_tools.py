@@ -5,6 +5,7 @@ import re
 from _thread import LockType
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from io import StringIO
 from pathlib import Path
 from threading import Lock
 
@@ -13,15 +14,9 @@ from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 
 from agent.config import get_data_path
-from agent.privacy_policy import MIN_AGGREGATION_COUNT, ALLOWED_NUMERIC_COLUMNS
+from agent.privacy_policy import ALLOWED_NUMERIC_COLUMNS, MIN_AGGREGATION_COUNT
 from agent.state import AgentState
-
-from io import StringIO
-
-from agent.validation.csv_validator import (
-    CSVValidationError,
-    read_validated_csv
-)
+from agent.validation.csv_validator import CSVValidationError, read_validated_csv
 
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
@@ -126,7 +121,7 @@ def _profile(df):
             continue
 
         summary[column] = {
-            "count": int(len(values)),
+            "count": len(values),
             "mean": round(mean, 1)
         }
 

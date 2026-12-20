@@ -10,6 +10,7 @@ from agent.graph import build_agent
 from agent.models.data_quality_report import DataQualityReport
 from agent.tools.data_quality_tools import RunContext
 
+
 class SessionLimitReached(RuntimeError):
     pass
 

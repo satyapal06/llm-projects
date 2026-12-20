@@ -1,7 +1,5 @@
 
-from agent.models.data_quality_report import (
-    DataQualityReport
-)
+from agent.models.data_quality_report import DataQualityReport
 
 
 def render_report(report_data: dict) -> str:

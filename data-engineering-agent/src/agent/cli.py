@@ -1,7 +1,7 @@
 import logging
 
-from agent.service import AgentService, save_report, SessionLimitReached
 from agent.presentation import render_result
+from agent.service import AgentService, SessionLimitReached, save_report
 
 logger = logging.getLogger(__name__)
 

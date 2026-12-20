@@ -1,13 +1,8 @@
 
 import pytest
 
-from agent.tools.data_quality_tools import (
-    read_customer_data
-)
-
-from agent.validation.csv_validator import (
-    CSVValidationError
-)
+from agent.tools.data_quality_tools import read_customer_data
+from agent.validation.csv_validator import CSVValidationError
 
 
 @pytest.mark.parametrize(

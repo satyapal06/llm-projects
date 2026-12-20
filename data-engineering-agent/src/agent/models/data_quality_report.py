@@ -8,9 +8,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agent.quality_policy import (
-    derive_quality_status
-)
+from agent.quality_policy import derive_quality_status
+
 
 class Severity(StrEnum):
     CRITICAL = "CRITICAL"
