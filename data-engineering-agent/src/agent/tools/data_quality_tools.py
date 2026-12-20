@@ -1,188 +1,230 @@
+"""Deterministic read-only checks; graph tools share an invocation snapshot."""
+
 import re
-import os
+from _thread import LockType
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 
 import pandas as pd
-
+from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
-from dotenv import load_dotenv
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-load_dotenv(PROJECT_ROOT / ".env")
+from agent.config import get_data_path
+from agent.state import AgentState
 
-def get_data_path() -> Path:
-    configured_path = os.getenv("DATA_FILE_PATH")
-    if not configured_path:
-        raise RuntimeError("DATA_FILE_PATH is not configured")
-
-    path = Path(configured_path)
-    return path if path.is_absolute() else PROJECT_ROOT / path
+EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
-def read_customer_data() -> pd.DataFrame:
-    data_path = get_data_path()
-    if not data_path.is_file():
-        raise FileNotFoundError("Customer dataset not found: {data_path}")
-    return pd.read_csv(data_path)
+def read_customer_data(path: Path | None = None) -> pd.DataFrame:
+    path = path or get_data_path()
+    if not path.is_file():
+        raise FileNotFoundError(f"Customer dataset not found: {path}")
+    try:
+        return pd.read_csv(path, dtype={"customer_id": "string"})
+    except (pd.errors.EmptyDataError, pd.errors.ParserError) as exc:
+        raise ValueError("Dataset is empty or malformed") from exc
 
 
-@tool
-def inspect_schema() -> dict:
-    """Inspect dataset columns, data types, and row count."""
+@dataclass
+class RunContext:
+    """One lazy snapshot per invocation, shared by concurrent tool calls."""
 
-    df = read_customer_data()
+    path: Path = field(default_factory=get_data_path)
+    _frame: pd.DataFrame | None = field(default=None, init=False, repr=False)
+    _lock: LockType = field(default_factory=Lock, init=False, repr=False)
 
+    def read(self) -> pd.DataFrame:
+        with self._lock:
+            if self._frame is None:
+                self._frame = read_customer_data(self.path)
+            return self._frame
+
+
+def require_columns(df: pd.DataFrame, *columns: str) -> None:
+    missing = sorted(set(columns) - set(df.columns))
+    if missing:
+        raise ValueError(f"Required columns missing: {', '.join(missing)}")
+
+
+def is_missing(column: pd.Series) -> pd.Series:
+    return column.isna() | column.astype("string").str.strip().eq("").fillna(False)
+
+
+def _inspect(df):
     return {
         "columns": list(df.columns),
         "data_types": df.dtypes.astype(str).to_dict(),
-        "row_count": len(df)
+        "row_count": len(df),
     }
 
 
-@tool
-def check_missing_values() -> dict:
-    """Find missing values in each dataset column."""
+def _missing(df):
+    return {column: int(is_missing(df[column]).sum()) for column in df.columns}
 
-    df = read_customer_data()
 
+def _duplicates(df):
+    require_columns(df, "customer_id")
+    ids = df.loc[~is_missing(df["customer_id"]), "customer_id"].str.strip()
     return {
-        column: int(count)
-        for column, count in df.isnull().sum().items()
+        "duplicate_customer_ids": int(ids.duplicated().sum()),
+        "duplicate_rows": int(df.duplicated().sum()),
     }
 
 
-@tool
-def check_duplicates() -> dict:
-    """Find duplicate customer IDs and duplicate rows."""
-
-    df = read_customer_data()
-
-    return {
-        "duplicate_customer_ids":
-            int(df["customer_id"].duplicated().sum()),
-
-        "duplicate_rows":
-            int(df.duplicated().sum())
+def _profile(df):
+    numeric = df.select_dtypes(include="number")
+    summary = {} if numeric.empty else numeric.describe().to_dict()
+    # No non-standard JSON NaN/Infinity values.
+    summary = {
+        k: {
+            metric: (
+                float(value) if pd.notna(value) and abs(value) != float("inf") else None
+            )
+            for metric, value in stats.items()
+        }
+        for k, stats in summary.items()
     }
-
-
-@tool
-def profile_dataset() -> dict:
-    """Generate basic dataset statistics."""
-
-    df = read_customer_data()
-
     return {
         "total_rows": len(df),
         "total_columns": len(df.columns),
-        "numeric_summary":
-            df.describe().to_dict(),
-        "unique_customers":
-            int(df["customer_id"].nunique())
-    }
-
-@tool
-def check_invalid_emails() -> dict:
-    """Find invalid email addresses and return their row numbers and values."""
-    df = read_customer_data()
-
-    email_pattern = r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
-
-    invalid_records = []
-
-    for index, email in df["email"].items():
-        if pd.isna(email) or str(email).strip() == "":
-            continue
-
-        email = str(email).strip()
-
-        if not re.match(email_pattern, email):
-            invalid_records.append({
-                "row_number": int(index + 2),
-                "email": email
-            })
-
-    return {
-        "invalid_email_count": len(invalid_records),
-        "invalid_records": invalid_records
-    }
-
-
-@tool
-def validate_business_rules() -> dict:
-    """
-    Validate customer data against mandatory
-    business rules and identify violations.
-    """
-
-    df = read_customer_data()
-
-    def is_missing(column):
-        return (
-            column.isna()
-            | column.astype(str).str.strip().eq("")
+        "numeric_summary": summary,
+        "unique_customers": int(
+            df.loc[~is_missing(df["customer_id"]), "customer_id"].str.strip().nunique()
         )
+        if "customer_id" in df
+        else None,
+    }
 
-    age = pd.to_numeric(
-        df["age"],
-        errors="coerce"
-    )
 
-    invalid_age = (
-        age.isna()
-        | (age < 18)
-        | (age > 100)
-    )
-
-    rules = [
-        {
-            "rule": "Customer ID is mandatory",
-            "severity": "CRITICAL",
-            "violations": int(
-                is_missing(df["customer_id"]).sum()
-            )
-        },
-        {
-            "rule": "Customer ID must be unique",
-            "severity": "CRITICAL",
-            "violations": int(
-                df["customer_id"]
-                .dropna()
-                .duplicated()
-                .sum()
-            )
-        },
-        {
-            "rule": "Customer name is mandatory",
-            "severity": "HIGH",
-            "violations": int(
-                is_missing(df["name"]).sum()
-            )
-        },
-        {
-            "rule": "Customer email is mandatory",
-            "severity": "HIGH",
-            "violations": int(
-                is_missing(df["email"]).sum()
-            )
-        },
-        {
-            "rule": "Age must be between 18 and 100",
-            "severity": "HIGH",
-            "violations": int(invalid_age.sum())
-        }
+def _emails(df):
+    require_columns(df, "email")
+    invalid = [
+        int(i + 2)
+        for i, value in df["email"].items()
+        if pd.notna(value)
+        and str(value).strip()
+        and not EMAIL_PATTERN.fullmatch(str(value).strip())
     ]
+    return {
+        "invalid_email_count": len(invalid),
+        "invalid_records": [{"row_number": row} for row in invalid],
+    }
 
+
+def _rules(df):
+    require_columns(df, "customer_id", "name", "email", "age")
+    ids = df.loc[~is_missing(df["customer_id"]), "customer_id"].str.strip()
+    age = pd.to_numeric(df["age"], errors="coerce")
+    rules = [
+        (
+            "customer_id_required",
+            "customer_id",
+            "MISSING_VALUE",
+            "CRITICAL",
+            is_missing(df["customer_id"]).sum(),
+        ),
+        (
+            "customer_id_unique",
+            "customer_id",
+            "DUPLICATE",
+            "CRITICAL",
+            ids.duplicated().sum(),
+        ),
+        (
+            "name_required",
+            "name",
+            "MISSING_VALUE",
+            "HIGH",
+            is_missing(df["name"]).sum(),
+        ),
+        (
+            "email_required",
+            "email",
+            "MISSING_VALUE",
+            "HIGH",
+            is_missing(df["email"]).sum(),
+        ),
+        (
+            "age_range",
+            "age",
+            "BUSINESS_RULE",
+            "HIGH",
+            (age.isna() | ~age.between(18, 100)).sum(),
+        ),
+    ]
+    results = [
+        {
+            "rule": rule,
+            "column": col,
+            "issue_type": issue,
+            "severity": severity,
+            "violations": int(count),
+        }
+        for rule, col, issue, severity, count in rules
+    ]
     return {
         "total_records": len(df),
-        "total_rules": len(rules),
-        "failed_rules": sum(
-            rule["violations"] > 0
-            for rule in rules
-        ),
-        "total_violations": sum(
-            rule["violations"]
-            for rule in rules
-        ),
-        "rule_results": rules
+        "total_rules": len(results),
+        "failed_rules": sum(r["violations"] > 0 for r in results),
+        "total_violations": sum(r["violations"] for r in results),
+        "rule_results": results,
     }
+
+
+CHECKS: tuple[tuple[str, str, Callable], ...] = (
+    ("inspect_schema", "Inspect dataset columns, data types, and row count.", _inspect),
+    ("check_missing_values", "Find null or blank values per column.", _missing),
+    (
+        "check_duplicates",
+        "Count duplicate customer IDs and exact duplicate rows.",
+        _duplicates,
+    ),
+    (
+        "profile_dataset",
+        "Summarize dataset dimensions and numeric statistics.",
+        _profile,
+    ),
+    (
+        "check_invalid_emails",
+        "Count invalid email formats and record row numbers; excludes missing emails.",
+        _emails,
+    ),
+    (
+        "validate_business_rules",
+        "Validate required IDs, unique IDs, names, emails and age range.",
+        _rules,
+    ),
+)
+
+
+def _standalone(name, description, check):
+    def run() -> dict:
+        return check(read_customer_data())
+
+    return tool(name, description=description)(run)
+
+
+def _graph_tool(name, description, check):
+    def run(runtime: ToolRuntime[RunContext, AgentState]) -> dict:
+        context = runtime.context
+        if not isinstance(context, RunContext):
+            raise TypeError("RunContext is required; invoke via AgentService")
+        return check(context.read())
+
+    return tool(name, description=description)(run)
+
+
+(
+    inspect_schema,
+    check_missing_values,
+    check_duplicates,
+    profile_dataset,
+    check_invalid_emails,
+    validate_business_rules,
+) = [_standalone(*spec) for spec in CHECKS]
+
+
+def graph_tools():
+    return [_graph_tool(*spec) for spec in CHECKS]
