@@ -1,10 +1,16 @@
-import os
-from agent.graph import build_agent
+import pytest
+
+from agent.config import resolve_model
 
 
-def test_gemini_model_setting_has_a_default(monkeypatch):
+def test_model_setting(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "example-test-model")
+    assert resolve_model() == "example-test-model"
+    assert resolve_model("override") == "override"
+
+
+def test_missing_model(monkeypatch):
+    monkeypatch.setattr("agent.config.configure", lambda: None)
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-
-    assert model_name == "gemini-2.0-flash"
-    assert callable(build_agent)
+    with pytest.raises(ValueError, match="GEMINI_MODEL"):
+        resolve_model()

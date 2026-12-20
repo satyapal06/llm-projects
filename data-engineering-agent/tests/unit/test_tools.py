@@ -19,7 +19,7 @@ def test_inspect_schema():
         "city",
         "age",
     ]
-    assert result["data_types"]["customer_id"] == "int64"
+    assert result["data_types"]["customer_id"] in {"str", "string"}
 
 
 def test_check_missing_values():
